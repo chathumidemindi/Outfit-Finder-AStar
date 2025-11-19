@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>A* Outfit Finder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+    body{
+        font-family: Arial, sans-serif;
+        margin:0; padding:0;
+        background:#f7f7f7;
+    }
+    header{
+        background:#1a73e8;
+        padding:16px;
+        color:white;
+        text-align:center;
+        font-size:22px;
+    }
+    .container{
+        display:flex;
+        padding:20px;
+        gap:30px;
+    }
+    .left-panel{
+        width:30%;
+        background:white;
+        padding:20px;
+        border-radius:10px;
+        box-shadow:0 0 10px rgba(0,0,0,0.1);
+    }
+    .right-panel{
+        width:70%;
+        background:white;
+        padding:20px;
+        border-radius:10px;
+        box-shadow:0 0 10px rgba(0,0,0,0.1);
+    }
+    input, select{
+        width:100%;
+        padding:10px;
+        margin:10px 0;
+        border-radius:8px;
+        border:1px solid #ddd;
+    }
+    button{
+        width:100%;
+        padding:12px;
+        border:none;
+        border-radius:8px;
+        background:#1a73e8;
+        color:white;
+        font-size:16px;
+        margin-top:10px;
+        cursor:pointer;
+    }
+    .item-card{
+        padding:10px;
+        margin-bottom:10px;
+        border:1px solid #eee;
+        border-radius:6px;
+    }
+</style>
+</head>
+
+<body>
+
+<header>Smart Outfit Finder — A* Search Algorithm</header>
+
+<div class="container">
+
+    <!-- LEFT PANEL -->
+    <div class="left-panel">
+        <h3>Your Preferences</h3>
+
+        <label>Size</label>
+        <select id="size">
+            <option>M</option>
+            <option>S</option>
+            <option>L</option>
+        </select>
+
+        <label>Preferred Color</label>
+        <select id="color">
+            <option value="neutral">neutral</option>
+            <option value="dark">dark</option>
+            <option value="blue">blue</option>
+        </select>
+
+        <label>Budget ($)</label>
+        <input type="number" id="budget" value="80"/>
+
+        <button onclick="runAStar()">Find Outfit (A*)</button>
+
+        <h3>Generated Outfit</h3>
+        <div id="output"></div>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-panel">
+        <h3>A* Search Visualization</h3>
+        <p>Search steps will be displayed here.</p>
+        <pre id="steps" style="
+            background:#f0f0f0;
+            padding:15px;
+            border-radius:8px;
+            height:400px;
+            overflow:auto;
+        "></pre>
+    </div>
+
+</div>
+
+<script>
+// ----------------------------
+// INVENTORY
+// ----------------------------
+const inventory = [
+    { id:"t1", category:"top", name:"White Tee", price:12, colors:["neutral"], sizes:["S","M","L"] },
+    { id:"t2", category:"top", name:"Black Blouse", price:25, colors:["dark"], sizes:["M","L"] },
+
+    { id:"b1", category:"bottom", name:"Blue Jeans", price:30, colors:["blue","neutral"], sizes:["M","L"] },
+    { id:"b2", category:"bottom", name:"Beige Skirt", price:20, colors:["neutral"], sizes:["S","M"] },
+
+    { id:"s1", category:"shoes", name:"White Sneakers", price:35, colors:["neutral"], sizes:["M","L"] },
+    { id:"s2", category:"shoes", name:"Black Heels", price:40, colors:["dark"], sizes:["S","M"] },
+
+    { id:"a1", category:"accessory", name:"Brown Belt", price:8, colors:["neutral"], sizes:["One"] },
+    { id:"a2", category:"accessory", name:"Silver Necklace", price:15, colors:["neutral"], sizes:["One"] },
+];
+
+const categories = ["top","bottom","shoes","accessory"];
+
+// ----------------------------
+// Helper Functions
+// ----------------------------
+function fits(item, prefs){
+    return item.sizes.includes(prefs.size) &&
+           (item.colors.includes(prefs.color) || item.colors.includes("neutral"));
+}
+
+// Heuristic: minimum price of remaining items
+function heuristic(state, prefs){
+    let remaining = categories.filter(c => !state[c]);
+    let minCost = 0;
+    for(let cat of remaining){
+        let items = inventory.filter(i=> i.category===cat && fits(i,prefs));
+        if(items.length===0) continue;
+        let cheapest = Math.min(...items.map(i=>i.price));
+        minCost += cheapest;
+    }
+    return minCost;
+}
+
+// ----------------------------
+// A* Search Implementation
+// ----------------------------
+function runAStar(){
+    const prefs = {
+        size: document.getElementById("size").value,
+        color: document.getElementById("color").value,
+        budget: Number(document.getElementById("budget").value)
+    };
+
+    let startState = { top:null, bottom:null, shoes:null, accessory:null };
+    let open = [{
+        state:startState,
+        g:0,
+        f:heuristic(startState,prefs),
+        path:[]
+    }];
+    let steps = "";
+    
+    while(open.length){
+        open.sort((a,b)=> a.f - b.f);
+        let current = open.shift();
+        
+        steps += `Expanding: ${JSON.stringify(current.state)}  g=${current.g}  f=${current.f}\n\n`;
+        
+        // Goal?
+        if(categories.every(c=> current.state[c])){
+            document.getElementById("steps").textContent = steps;
+            displayResult(current);
+            return;
+        }
+
+        // Find next empty category
+        let nextCat = categories.find(c=> !current.state[c]);
+        let items = inventory.filter(it => it.category===nextCat && fits(it,prefs));
+
+        for(let item of items){
+            let newState = {...current.state};
+            newState[nextCat] = item;
+
+            let newG = current.g + item.price;
+            if(newG > prefs.budget) continue;
+
+            let newF = newG + heuristic(newState,prefs);
+
+            open.push({
+                state:newState,
+                g:newG,
+                f:newF,
+                path:[...current.path, item]
+            });
+        }
+    }
+
+    steps += "No outfit found.\n";
+    document.getElementById("steps").textContent = steps;
+    document.getElementById("output").innerHTML = "<p>No valid outfit found.</p>";
+}
+
+function displayResult(node){
+    let out = "";
+    for(let cat of categories){
+        let item = node.state[cat];
+        out += `<div class='item-card'><strong>${cat.toUpperCase()}</strong><br>${item.name} - $${item.price}</div>`;
+    }
+    out += `<p><strong>Total Cost: $${node.g}</strong></p>`;
+    document.getElementById("output").innerHTML = out;
+}
+
+</script>
+
+</body>
+</html>
